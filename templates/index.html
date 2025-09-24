@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python Project Manager</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; color: #1c1e21; margin: 0; padding: 2rem; }
+        .container { max-width: 800px; margin: auto; background: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h1 { color: #0d6efd; }
+        .add-project { margin-bottom: 2rem; display: flex; gap: 0.5rem; }
+        input[type="text"] { flex-grow: 1; padding: 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; }
+        button { padding: 0.75rem 1.5rem; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 1rem; transition: background-color 0.2s; }
+        .btn-add { background-color: #0d6efd; color: white; }
+        .btn-add:hover { background-color: #0b5ed7; }
+        .project-list { list-style: none; padding: 0; }
+        .project-item { display: flex; align-items: center; justify-content: space-between; padding: 1rem; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 1rem; }
+        .project-info { display: flex; align-items: center; gap: 1rem; }
+        .status { padding: 0.25rem 0.75rem; border-radius: 12px; font-weight: bold; color: white; }
+        .status-running { background-color: #198754; }
+        .status-stopped { background-color: #dc3545; }
+        .project-actions button { margin-left: 0.5rem; background-color: #6c757d; color: white; }
+        .project-actions button:hover { background-color: #5c636a; }
+        .btn-remove { background-color: #fd7e14; }
+        .btn-remove:hover { background-color: #d36a0c; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Python Project Manager ⚙️</h1>
+
+    <div class="add-project">
+        <input type="text" id="project-name-input" placeholder="Enter new project name...">
+        <button class="btn-add" onclick="addProject()">Add Project</button>
+    </div>
+
+    <h2>Projects</h2>
+    <ul id="project-list" class="project-list">
+        </ul>
+</div>
+
+<script>
+    // --- API Communication ---
+    const API_BASE_URL = '/api/projects';
+
+    async function apiRequest(endpoint = '', method = 'GET', body = null) {
+        const options = {
+            method: method,
+            headers: { 'Content-Type': 'application/json' },
+        };
+        if (body) {
+            options.body = JSON.stringify(body);
+        }
+        try {
+            const response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error || 'Something went wrong');
+            }
+            // DELETE might not return JSON, so handle that
+            if (response.status === 204) return null;
+            return response.json();
+        } catch (error) {
+            alert(`Error: ${error.message}`);
+            return null;
+        }
+    }
+
+    // --- UI Rendering ---
+    function renderProjects(projects) {
+        const projectList = document.getElementById('project-list');
+        projectList.innerHTML = ''; // Clear current list
+
+        if (Object.keys(projects).length === 0) {
+             projectList.innerHTML = '<p>No projects found. Add one to get started!</p>';
+             return;
+        }
+
+        for (const name in projects) {
+            const project = projects[name];
+            const isRunning = project.status === 'running';
+            const statusClass = isRunning ? 'status-running' : 'status-stopped';
+
+            const projectItem = document.createElement('li');
+            projectItem.className = 'project-item';
+            projectItem.innerHTML = `
+                <div class="project-info">
+                    <strong>${name}</strong>
+                    <span class="status ${statusClass}">${project.status.toUpperCase()}</span>
+                </div>
+                <div class="project-actions">
+                    <button onclick="controlProject('${name}', 'start')">▶ Start</button>
+                    <button onclick="controlProject('${name}', 'stop')">■ Stop</button>
+                    <button onclick="controlProject('${name}', 'restart')">🔄 Restart</button>
+                    <button class="btn-remove" onclick="removeProject('${name}')">Remove</button>
+                </div>
+            `;
+            projectList.appendChild(projectItem);
+        }
+    }
+
+    // --- Event Handlers ---
+    async function fetchProjects() {
+        const projects = await apiRequest();
+        if (projects) {
+            renderProjects(projects);
+        }
+    }
+
+    async function addProject() {
+        const input = document.getElementById('project-name-input');
+        const name = input.value.trim();
+        if (!name) {
+            alert('Project name cannot be empty.');
+            return;
+        }
+        await apiRequest('', 'POST', { name: name });
+        input.value = ''; // Clear input
+        fetchProjects(); // Refresh the list
+    }
+
+    async function removeProject(name) {
+        if (!confirm(`Are you sure you want to remove project "${name}"?`)) return;
+        await apiRequest(`/${name}`, 'DELETE');
+        fetchProjects(); // Refresh the list
+    }
+
+    async function controlProject(name, action) {
+        await apiRequest(`/${name}/${action}`, 'POST');
+        fetchProjects(); // Refresh the list
+    }
+
+    // --- Initial Load ---
+    document.addEventListener('DOMContentLoaded', fetchProjects);
+</script>
+
+</body>
+</html>
